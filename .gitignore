@@ -1,3 +1,8 @@
+# Ignore processed data files
+data/processed/*
+#Ignore evaluation files
+evaluation/*
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
