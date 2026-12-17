@@ -1,0 +1,21 @@
+{
+  "version": "CrowdFlowerRanker-Data-v1",
+  "source": "CrowdFlower Search Relevance training dataset",
+  "source_url": "https://www.kaggle.com/competitions/crowdflower-search-relevance/data",
+  "hash_algorithm": "sha256",
+  "selection": "Distinct exact query strings in first-appearance order from train.csv; first 50 queries for development, next 50 for evaluation; all rows for those queries retained.",
+  "development": {
+    "query_groups": 50,
+    "file": "data/processed/train.json"
+  },
+  "evaluation": {
+    "query_groups": 50,
+    "file": "data/processed/eval.json"
+  },
+  "files_sha256": {
+    "data/raw/train.csv": "baed6b6d1f2d2eabe821425e42afb8134c19ef258342c61a8116f9a5c4d5921a",
+    "data/processed/train.json": "d42985d15646dc598d6eec10827168e7783193833719b47bb5f5e436a0a490bb",
+    "data/processed/eval.json": "532f1c312f22f7c8a5f820fe7c37b26f5516fc6c65a62b877f585fd034a66d24"
+  },
+  "manifest_file_excluded_from_hashes": true
+}

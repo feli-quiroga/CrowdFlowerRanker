@@ -13,6 +13,7 @@ for search_path in (
         sys.path.insert(0, search_path)
 
 import data_loader
+import data_integrity
 import features
 import metrics
 import proximity
@@ -23,6 +24,8 @@ from utils.constants import (
     LAMBDA,
     PARAMETERS_PATH,
     PROCESSED_DIR,
+    PROCESSED_EVAL_PATH,
+    PROCESSED_TRAIN_PATH,
     RAW_DATA_PATH,
     REPORT_PATHS,
     SYSTEMS,
@@ -32,8 +35,11 @@ from utils.constants import (
 
 def _read_splits():
     splits = {}
-    for split_name in ("train", "eval"):
-        split_path = PROCESSED_DIR / f"{split_name}.json"
+    split_paths = {
+        "train": PROCESSED_TRAIN_PATH,
+        "eval": PROCESSED_EVAL_PATH,
+    }
+    for split_name, split_path in split_paths.items():
         with split_path.open("r", encoding="utf-8") as file:
             groups = json.load(file)
         if not isinstance(groups, list) or any(
@@ -187,6 +193,7 @@ def _build_reports(wt, lambda_):
                             "system": system,
                             "rank": position,
                             "doc_id": row["doc_id"],
+                            "relevance": row["relevance"],
                             "score": row["score"],
                         }
                     )
@@ -263,7 +270,16 @@ def _build_reports(wt, lambda_):
 
     _write_csv(
         REPORT_PATHS["rankings"],
-        ("dataset", "split", "query_id", "system", "rank", "doc_id", "score"),
+        (
+            "dataset",
+            "split",
+            "query_id",
+            "system",
+            "rank",
+            "doc_id",
+            "relevance",
+            "score",
+        ),
         ranking_rows,
     )
     _write_csv(
@@ -346,6 +362,7 @@ def search(query_id=None, query_text=None, system="S2"):
     for position, row in enumerate(ranked, start=1):
         print(
             f"{position:>3}. doc_id={row['doc_id']} "
+            f"relevance={row['relevance']} "
             f"score={row['score']:.12g} title={row.get('title', '')}"
         )
 
@@ -377,6 +394,7 @@ def trace(query_id, doc_id, system="S2"):
     }[system]
     print(f"Query: {query_id} ({product['query']})")
     print(f"Document: {doc_id} ({product.get('title', '')})")
+    print(f"Relevance: {product['relevance']}")
     print(f"Body feature B: {body_score:.12g}")
     if system != "S0":
         print(f"Title feature T: {title_score:.12g}")
@@ -385,6 +403,55 @@ def trace(query_id, doc_id, system="S2"):
         print(f"Proximity C: {proximity_score:.12g}")
         print(f"LAMBDA: {lambda_}")
     print(f"{system} score: {score:.12g}")
+
+
+def trace_loading(doc_id, input_path=RAW_DATA_PATH):
+    input_path = Path(input_path)
+    if not input_path.is_absolute():
+        input_path = Path(__file__).resolve().parent.parent / input_path
+
+    matches = []
+    with input_path.open("r", encoding="utf-8", newline="") as file:
+        reader = csv.DictReader(file)
+        for row in reader:
+            if row.get("id") == str(doc_id):
+                matches.append(row)
+
+    if not matches:
+        raise ValueError(f"No raw CSV row found for doc_id {doc_id!r} in {input_path}")
+    if len(matches) > 1:
+        raise ValueError(f"Multiple raw CSV rows found for doc_id {doc_id!r}")
+
+    raw_row = matches[0]
+    query = raw_row["query"]
+    raw_title = raw_row["product_title"]
+    raw_description = raw_row["product_description"]
+    cleaned_title = data_loader.clean_title(raw_title)
+    cleaned_description = (
+        data_loader.myHTMLParser().parse(raw_description).strip().lower()
+    )
+    body_length, body_hits = data_loader.clean_body(query, raw_description)
+
+    print(f"Raw CSV row for doc_id {doc_id}:")
+    print(json.dumps(raw_row, ensure_ascii=False, indent=2))
+    print("\nCleaned text (HTML removed, trimmed, lowercased):")
+    print(json.dumps(
+        {
+            "title": cleaned_title,
+            "product_description": cleaned_description,
+        },
+        ensure_ascii=False,
+        indent=2,
+    ))
+    print("\nStored body features:")
+    print(json.dumps(
+        {
+            "body_length": body_length,
+            "body_hits": body_hits,
+        },
+        ensure_ascii=False,
+        indent=2,
+    ))
 
 
 def build_parser():
@@ -403,6 +470,7 @@ def build_parser():
 
     commands.add_parser("tune", help="tune WT and LAMBDA on the 50 development queries")
     commands.add_parser("evaluate", help="evaluate frozen parameters and write CSV reports")
+    commands.add_parser("verify-data", help="check raw and processed data against manifest SHA-256")
 
     search_parser = commands.add_parser("search", help="rank products for one query")
     search_selection = search_parser.add_mutually_exclusive_group(required=True)
@@ -414,6 +482,12 @@ def build_parser():
     trace_parser.add_argument("--query-id", required=True)
     trace_parser.add_argument("--doc-id", required=True)
     trace_parser.add_argument("--system", choices=SYSTEMS, default="S2")
+
+    trace_loading_parser = commands.add_parser(
+        "trace-loading",
+        help="show the raw CSV, cleaned text, and stored body features for a doc_id",
+    )
+    trace_loading_parser.add_argument("doc_id", help="document id from the raw CSV")
 
     commands.add_parser("run-all", help="prepare, tune, evaluate, and write all reports")
     return parser
@@ -428,6 +502,9 @@ def main(argv=None):
         tune()
     elif args.command == "evaluate":
         evaluate()
+    elif args.command == "verify-data":
+        if not data_integrity.verify_manifest():
+            raise SystemExit(1)
     elif args.command == "search":
         search(
             query_id=args.query_id,
@@ -436,9 +513,13 @@ def main(argv=None):
         )
     elif args.command == "trace":
         trace(args.query_id, args.doc_id, args.system)
+    elif args.command == "trace-loading":
+        trace_loading(args.doc_id)
     elif args.command == "run-all":
         prepare()
         tune()
+        if not data_integrity.verify_manifest():
+            raise SystemExit(1)
         evaluate()
 
 

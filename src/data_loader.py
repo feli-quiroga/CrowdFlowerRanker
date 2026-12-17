@@ -10,7 +10,12 @@ def _ensure_project_import_path():
         sys.path.insert(0, project_root)
 
 _ensure_project_import_path()
-from utils.constants import PROCESSED_DIR, PROJECT_ROOT
+from utils.constants import (
+    PROCESSED_EVAL_PATH,
+    PROCESSED_DIR,
+    PROCESSED_TRAIN_PATH,
+    PROJECT_ROOT,
+)
 
 class myHTMLParser(HTMLParser):
     def __init__(self, text=""):
@@ -119,9 +124,9 @@ def load_data(file_path):
     ]
 
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    with (PROCESSED_DIR / "train.json").open('w', encoding='utf-8') as train_file:
+    with PROCESSED_TRAIN_PATH.open('w', encoding='utf-8') as train_file:
         json.dump(train_data, train_file, ensure_ascii=False, indent=4)
-    with (PROCESSED_DIR / "eval.json").open('w', encoding='utf-8') as eval_file:
+    with PROCESSED_EVAL_PATH.open('w', encoding='utf-8') as eval_file:
         json.dump(eval_data, eval_file, ensure_ascii=False, indent=4)
 
 if __name__ == "__main__":
